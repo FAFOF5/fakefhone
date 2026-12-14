@@ -1,6 +1,10 @@
 package com.challenge.calllog
 
+import android.Manifest
 import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -20,11 +24,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.challenge.calllog.data.LocalCallLogStore
+import com.challenge.calllog.data.SystemCallLogReader
+import com.challenge.calllog.data.normalizeSaudiDigits
 import com.challenge.calllog.model.CallLogEntry
 import com.challenge.calllog.model.ContactRecord
 import com.challenge.calllog.model.NetworkBadge
 import com.challenge.calllog.model.defaultSampleEntries
 import com.challenge.calllog.model.formatPhoneNumber
+import com.challenge.calllog.model.sortCallLogEntries
 import com.challenge.calllog.ui.CallDetailsScreen
 import com.challenge.calllog.ui.ContactsHomeScreen
 import java.util.Calendar
@@ -43,12 +50,58 @@ class MainActivity : ComponentActivity() {
         val store = LocalCallLogStore(applicationContext)
 
         setContent {
-            var contacts by remember { mutableStateOf(store.loadContacts()) }
+            var contacts by remember {
+                mutableStateOf(
+                    store.loadContacts().map { it.copy(entries = sortCallLogEntries(it.entries)) }
+                )
+            }
             var selectedContactId by remember { mutableStateOf<String?>(null) }
 
             fun persist(updated: List<ContactRecord>) {
                 contacts = updated
                 store.saveContacts(updated)
+            }
+
+            fun syncFromDeviceCallLog(showToast: Boolean) {
+                val imported = SystemCallLogReader.readRecentContacts(applicationContext)
+                if (imported.isNotEmpty()) {
+                    persist(SystemCallLogReader.mergeWithLocal(contacts, imported))
+                    if (showToast) {
+                        Toast.makeText(
+                            applicationContext,
+                            "تم سحب ${imported.size} رقم من سجل الهاتف",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                } else if (showToast) {
+                    Toast.makeText(
+                        applicationContext,
+                        "لا توجد مكالمات جديدة أو الإذن غير مفعّل",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+
+            val callLogPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    syncFromDeviceCallLog(showToast = true)
+                } else {
+                    Toast.makeText(
+                        applicationContext,
+                        "فعّل إذن سجل المكالمات من معلومات التطبيق لسحب السجلات",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                if (SystemCallLogReader.hasPermission(applicationContext)) {
+                    syncFromDeviceCallLog(showToast = false)
+                } else {
+                    callLogPermissionLauncher.launch(Manifest.permission.READ_CALL_LOG)
+                }
             }
 
             fun openOrCreateNumber(rawInput: String, simSlot: Int = 1, addFreshLog: Boolean = true) {
@@ -71,7 +124,7 @@ class MainActivity : ComponentActivity() {
                         persist(
                             contacts.map {
                                 if (it.id == existing.id) {
-                                    it.copy(entries = listOf(newEntry) + it.entries)
+                                    it.copy(entries = sortCallLogEntries(listOf(newEntry) + it.entries))
                                 } else {
                                     it
                                 }
@@ -141,6 +194,13 @@ class MainActivity : ComponentActivity() {
                             },
                             onDeleteContact = { targetId ->
                                 persist(contacts.filterNot { it.id == targetId })
+                            },
+                            onSyncSystemCallLog = {
+                                if (SystemCallLogReader.hasPermission(applicationContext)) {
+                                    syncFromDeviceCallLog(showToast = true)
+                                } else {
+                                    callLogPermissionLauncher.launch(Manifest.permission.READ_CALL_LOG)
+                                }
                             }
                         )
                     } else {
@@ -164,26 +224,25 @@ class MainActivity : ComponentActivity() {
                                     badge = badge
                                 )
                                 mutateSelected { current ->
-                                    current.copy(entries = listOf(added) + current.entries)
+                                    current.copy(entries = sortCallLogEntries(listOf(added) + current.entries))
                                 }
                             },
                             onUpdateEntryTime = { entryId, hour24, minute, datePrefix, simSlot, badge ->
                                 mutateSelected { current ->
-                                    current.copy(
-                                        entries = current.entries.map { entry ->
-                                            if (entry.id == entryId) {
-                                                entry.copy(
-                                                    hour24 = hour24,
-                                                    minute = minute,
-                                                    datePrefix = datePrefix,
-                                                    simSlot = simSlot,
-                                                    badge = badge
-                                                )
-                                            } else {
-                                                entry
-                                            }
+                                    val updatedList = current.entries.map { entry ->
+                                        if (entry.id == entryId) {
+                                            entry.copy(
+                                                hour24 = hour24,
+                                                minute = minute,
+                                                datePrefix = datePrefix,
+                                                simSlot = simSlot,
+                                                badge = badge
+                                            )
+                                        } else {
+                                            entry
                                         }
-                                    )
+                                    }
+                                    current.copy(entries = sortCallLogEntries(updatedList))
                                 }
                             },
                             onUpdateDisplayName = { newName ->
@@ -219,12 +278,5 @@ class MainActivity : ComponentActivity() {
         return Uri.decode(data.schemeSpecificPart)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    private fun normalizePhoneDigits(raw: String): String {
-        val cleaned = raw.filter { it.isDigit() || it == '+' }
-        return when {
-            cleaned.startsWith("+966") && cleaned.length == 13 -> "0" + cleaned.substring(4)
-            cleaned.startsWith("00966") && cleaned.length == 14 -> "0" + cleaned.substring(5)
-            else -> cleaned
-        }
-    }
+    private fun normalizePhoneDigits(raw: String): String = normalizeSaudiDigits(raw)
 }

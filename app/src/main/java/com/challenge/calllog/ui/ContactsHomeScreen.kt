@@ -1,5 +1,7 @@
 package com.challenge.calllog.ui
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +44,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,7 +56,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -75,9 +83,10 @@ fun ContactsHomeScreen(
     onOpenContact: (ContactRecord) -> Unit,
     onDialOrOpenNumber: (rawNumber: String, simSlot: Int) -> Unit,
     onAddContact: (displayName: String?, phoneNumber: String, regionLabel: String) -> Unit,
-    onDeleteContact: (String) -> Unit
+    onDeleteContact: (String) -> Unit,
+    onSyncSystemCallLog: () -> Unit
 ) {
-    var activeTab by remember { mutableStateOf(HomeTab.CONTACTS) }
+    var activeTab by remember { mutableStateOf(HomeTab.DIALER) }
     var searchQuery by remember { mutableStateOf("") }
     var dialInput by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -101,13 +110,23 @@ fun ContactsHomeScreen(
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Medium
                 )
-                IconButton(onClick = { showAddDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "إضافة رقم جديد",
-                        tint = DialerColors.PrimaryText,
-                        modifier = Modifier.size(24.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onSyncSystemCallLog) {
+                        Icon(
+                            imageVector = Icons.Filled.Sync,
+                            contentDescription = "سحب سجل الهاتف",
+                            tint = DialerColors.ActionGreen,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    IconButton(onClick = { showAddDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "إضافة رقم جديد",
+                            tint = DialerColors.PrimaryText,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             }
         },
@@ -158,6 +177,7 @@ fun ContactsHomeScreen(
                 DialpadPane(
                     input = dialInput,
                     onDigit = { dialInput += it },
+                    onReplace = { dialInput = it },
                     onBackspace = {
                         if (dialInput.isNotEmpty()) {
                             dialInput = dialInput.dropLast(1)
@@ -389,16 +409,41 @@ private val DIAL_ROWS: List<List<DialKey>> = listOf(
     )
 )
 
+private fun readClipboardPhoneNumber(context: Context): String? {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+    val clip = cm.primaryClip ?: return null
+    if (clip.itemCount == 0) return null
+    val raw = clip.getItemAt(0).coerceToText(context)?.toString()?.trim().orEmpty()
+    val filtered = raw.filter { it.isDigit() || it == '+' || it == '*' || it == '#' }
+    val digitCount = filtered.count { it.isDigit() }
+    return if (digitCount >= 3) filtered else null
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DialpadPane(
     input: String,
     onDigit: (String) -> Unit,
+    onReplace: (String) -> Unit,
     onBackspace: () -> Unit,
     onClear: () -> Unit,
     onOpenWithSim: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var clipboardPhone by remember { mutableStateOf(readClipboardPhoneNumber(context)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                clipboardPhone = readClipboardPhoneNumber(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     Column(
         modifier = modifier
             .background(DialerColors.ScreenBlack)
@@ -406,18 +451,65 @@ private fun DialpadPane(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Bottom
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentAlignment = Alignment.Center
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            LtrText(
-                text = if (input.isEmpty()) "أدخل أي رقم" else formatPhoneNumber(input),
-                color = if (input.isEmpty()) DialerColors.SecondaryText else DialerColors.PrimaryText,
-                fontSize = if (input.isEmpty()) 20.sp else 30.sp,
-                fontWeight = FontWeight.Medium
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .combinedClickable(
+                        onClick = {
+                            val pasted = readClipboardPhoneNumber(context)
+                            if (pasted != null && input.isEmpty()) {
+                                onReplace(pasted)
+                            }
+                        },
+                        onLongClick = {
+                            val pasted = readClipboardPhoneNumber(context)
+                            if (pasted != null) {
+                                onReplace(pasted)
+                            }
+                        }
+                    )
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                LtrText(
+                    text = if (input.isEmpty()) "أدخل أي رقم" else formatPhoneNumber(input),
+                    color = if (input.isEmpty()) DialerColors.SecondaryText else DialerColors.PrimaryText,
+                    fontSize = if (input.isEmpty()) 20.sp else 29.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            val suggestion = clipboardPhone
+            if (!suggestion.isNullOrBlank() && suggestion != input) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(DialerColors.PopupSurface)
+                        .clickable { onReplace(suggestion) }
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "انقر للصق",
+                        color = DialerColors.ActionGreen,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                    LtrText(
+                        text = formatPhoneNumber(suggestion),
+                        color = DialerColors.PrimaryText,
+                        fontSize = 12.sp
+                    )
+                }
+            }
         }
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

@@ -49,11 +49,57 @@ fun formatPhoneNumber(input: String): String {
     val trimmed = input.trim()
     val digits = trimmed.filter { it.isDigit() }
     return when {
+        trimmed.startsWith("+966") && digits.length == 12 ->
+            "+966 ${digits.substring(3, 5)} ${digits.substring(5, 8)} ${digits.substring(8, 12)}"
         trimmed.startsWith("+") -> trimmed
         digits.length == 10 && digits.startsWith("05") ->
             "${digits.substring(0, 3)} ${digits.substring(3, 6)} ${digits.substring(6, 10)}"
         else -> trimmed
     }
+}
+
+private val MONTH_RANK: Map<String, Int> = mapOf(
+    "يناير" to 1,
+    "فبراير" to 2,
+    "مارس" to 3,
+    "أبريل" to 4,
+    "ابريل" to 4,
+    "مايو" to 5,
+    "يونيو" to 6,
+    "يوليو" to 7,
+    "أغسطس" to 8,
+    "اغسطس" to 8,
+    "سبتمبر" to 9,
+    "أكتوبر" to 10,
+    "اكتوبر" to 10,
+    "نوفمبر" to 11,
+    "ديسمبر" to 12
+)
+
+private fun normalizeWesternDigits(text: String): String {
+    val arabic = "٠١٢٣٤٥٦٧٨٩"
+    return buildString(text.length) {
+        for (ch in text) {
+            val idx = arabic.indexOf(ch)
+            append(if (idx >= 0) ('0' + idx) else ch)
+        }
+    }
+}
+
+private fun dateSortScore(datePrefix: String?): Int {
+    if (datePrefix.isNullOrBlank()) return Int.MAX_VALUE
+    val normalized = normalizeWesternDigits(datePrefix.trim())
+    val dayMatch = Regex("(\\d{1,2})").find(normalized)
+    val day = dayMatch?.groupValues?.get(1)?.toIntOrNull() ?: 1
+    val month = MONTH_RANK.entries.firstOrNull { normalized.contains(it.key) }?.value ?: 0
+    return month * 32 + day
+}
+
+fun sortCallLogEntries(entries: List<CallLogEntry>): List<CallLogEntry> {
+    return entries.sortedWith(
+        compareByDescending<CallLogEntry> { dateSortScore(it.datePrefix) }
+            .thenByDescending { it.hour24 * 60 + it.minute }
+    )
 }
 
 fun toArabicDigits(value: String): String {
