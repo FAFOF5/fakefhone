@@ -1,6 +1,8 @@
 package com.challenge.calllog
 
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -10,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +30,8 @@ import com.challenge.calllog.ui.ContactsHomeScreen
 import java.util.Calendar
 
 class MainActivity : ComponentActivity() {
+    private val incomingTelNumber = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -34,6 +39,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.BLACK)
         )
 
+        incomingTelNumber.value = extractTelNumber(intent)
         val store = LocalCallLogStore(applicationContext)
 
         setContent {
@@ -43,6 +49,52 @@ class MainActivity : ComponentActivity() {
             fun persist(updated: List<ContactRecord>) {
                 contacts = updated
                 store.saveContacts(updated)
+            }
+
+            fun openOrCreateNumber(rawInput: String, simSlot: Int = 1, addFreshLog: Boolean = true) {
+                val normalizedDigits = normalizePhoneDigits(rawInput)
+                if (normalizedDigits.isBlank()) return
+
+                val existing = contacts.firstOrNull {
+                    normalizePhoneDigits(it.rawNumber) == normalizedDigits
+                }
+                val now = Calendar.getInstance()
+                val newEntry = CallLogEntry(
+                    hour24 = now.get(Calendar.HOUR_OF_DAY),
+                    minute = now.get(Calendar.MINUTE),
+                    simSlot = simSlot,
+                    badge = NetworkBadge.HD
+                )
+
+                if (existing != null) {
+                    if (addFreshLog) {
+                        persist(
+                            contacts.map {
+                                if (it.id == existing.id) {
+                                    it.copy(entries = listOf(newEntry) + it.entries)
+                                } else {
+                                    it
+                                }
+                            }
+                        )
+                    }
+                    selectedContactId = existing.id
+                } else {
+                    val created = ContactRecord(
+                        phoneNumber = formatPhoneNumber(normalizedDigits),
+                        entries = listOf(newEntry)
+                    )
+                    persist(listOf(created) + contacts)
+                    selectedContactId = created.id
+                }
+            }
+
+            val pendingTel = incomingTelNumber.value
+            LaunchedEffect(pendingTel) {
+                if (!pendingTel.isNullOrBlank()) {
+                    openOrCreateNumber(pendingTel, simSlot = 1, addFreshLog = true)
+                    incomingTelNumber.value = null
+                }
             }
 
             fun mutateSelected(transform: (ContactRecord) -> ContactRecord) {
@@ -67,34 +119,7 @@ class MainActivity : ComponentActivity() {
                             contacts = contacts,
                             onOpenContact = { selectedContactId = it.id },
                             onDialOrOpenNumber = { rawInput, simSlot ->
-                                val digits = rawInput.filter { it.isDigit() || it == '+' }
-                                val existing = contacts.firstOrNull { it.rawNumber == digits }
-                                val now = Calendar.getInstance()
-                                val newEntry = CallLogEntry(
-                                    hour24 = now.get(Calendar.HOUR_OF_DAY),
-                                    minute = now.get(Calendar.MINUTE),
-                                    simSlot = simSlot,
-                                    badge = NetworkBadge.HD
-                                )
-                                if (existing != null) {
-                                    persist(
-                                        contacts.map {
-                                            if (it.id == existing.id) {
-                                                it.copy(entries = listOf(newEntry) + it.entries)
-                                            } else {
-                                                it
-                                            }
-                                        }
-                                    )
-                                    selectedContactId = existing.id
-                                } else {
-                                    val created = ContactRecord(
-                                        phoneNumber = formatPhoneNumber(rawInput),
-                                        entries = listOf(newEntry)
-                                    )
-                                    persist(listOf(created) + contacts)
-                                    selectedContactId = created.id
-                                }
+                                openOrCreateNumber(rawInput, simSlot = simSlot, addFreshLog = true)
                             },
                             onAddContact = { displayName, phoneNumber, regionLabel ->
                                 val now = Calendar.getInstance()
@@ -174,6 +199,32 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractTelNumber(intent)?.let { number ->
+            incomingTelNumber.value = number
+        }
+    }
+
+    private fun extractTelNumber(intent: Intent?): String? {
+        if (intent == null) return null
+        val action = intent.action
+        if (action != Intent.ACTION_DIAL && action != Intent.ACTION_VIEW) return null
+        val data = intent.data ?: return null
+        if (!data.scheme.equals("tel", ignoreCase = true)) return null
+        return Uri.decode(data.schemeSpecificPart)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun normalizePhoneDigits(raw: String): String {
+        val cleaned = raw.filter { it.isDigit() || it == '+' }
+        return when {
+            cleaned.startsWith("+966") && cleaned.length == 13 -> "0" + cleaned.substring(4)
+            cleaned.startsWith("00966") && cleaned.length == 14 -> "0" + cleaned.substring(5)
+            else -> cleaned
         }
     }
 }

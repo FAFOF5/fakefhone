@@ -1,6 +1,7 @@
 package com.challenge.calllog.ui
 
 import android.content.Intent
+import android.provider.Settings
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -52,6 +53,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
@@ -91,14 +93,14 @@ import com.challenge.calllog.model.formatArabic12HourTime
 
 object DialerColors {
     val ScreenBlack = Color(0xFF000000)
-    val CardSurface = Color(0xFF1B1B1D)
+    val CardSurface = Color(0xFF212123)
     val PopupSurface = Color(0xFF262629)
     val PillDark = Color(0xFF3A3A3E)
-    val HairlineDivider = Color(0xFF2C2C2F)
+    val HairlineDivider = Color(0xFF323235)
     val PrimaryText = Color(0xFFF0F0F2)
     val SecondaryText = Color(0xFF8A8A8F)
     val MicroBadgeFill = Color(0xFF8A8A8F)
-    val MicroBadgeText = Color(0xFF1B1B1D)
+    val MicroBadgeText = Color(0xFF212123)
     val AvatarBg = Color(0xFF5A5A5E)
     val AvatarGlyph = Color(0xFFE5E5EA)
     val ActionGreen = Color(0xFF22C55E)
@@ -177,8 +179,12 @@ fun CallDetailsScreen(
                             modifier = Modifier.padding(start = 2.dp)
                         )
                     } else {
+                        val collapsedDisplay = contact.formattedNumber
+                            .split(" ")
+                            .reversed()
+                            .joinToString(" ")
                         LtrText(
-                            text = contact.formattedNumber,
+                            text = collapsedDisplay,
                             color = DialerColors.PrimaryText,
                             fontSize = 18.5.sp,
                             fontWeight = FontWeight.Medium,
@@ -270,7 +276,7 @@ fun CallDetailsScreen(
                         modifier = Modifier.weight(1f),
                         onClick = {
                             val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${contact.rawNumber}"))
-                            runCatching { context.startActivity(intent) }
+                            runCatching { context.startActivity(Intent.createChooser(intent, "اتصال عبر")) }
                         }
                     )
                     QuickActionCard(
@@ -479,7 +485,7 @@ fun CallDetailsScreen(
             onConfirm = { edited ->
                 editBeforeCallNumber = null
                 val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$edited"))
-                runCatching { context.startActivity(intent) }
+                runCatching { context.startActivity(Intent.createChooser(intent, "اتصال عبر")) }
             }
         )
     }
@@ -562,27 +568,29 @@ private fun CallLogRow(
             style = tightStyle
         )
         Spacer(modifier = Modifier.height(2.5.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.5.dp)
-        ) {
-            LtrText(
-                text = displayNumber,
-                color = DialerColors.SecondaryText,
-                fontSize = 11.5.sp
-            )
-            when (entry.badge) {
-                NetworkBadge.HD -> FilledMicroTag(text = "HD")
-                NetworkBadge.WIFI_HD -> FilledMicroTag(text = "Wi-Fi")
-                NetworkBadge.NONE -> Unit
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.5.dp)
+            ) {
+                LtrText(
+                    text = displayNumber,
+                    color = DialerColors.SecondaryText,
+                    fontSize = 11.5.sp
+                )
+                when (entry.badge) {
+                    NetworkBadge.HD -> FilledMicroTag(text = "HD")
+                    NetworkBadge.WIFI_HD -> FilledMicroTag(text = "Wi-Fi")
+                    NetworkBadge.NONE -> Unit
+                }
+                if (entry.simSlot != null) {
+                    ChamferedSimBadge(slot = entry.simSlot)
+                }
+                OutgoingHandsetGlyph(
+                    tint = DialerColors.SecondaryText,
+                    modifier = Modifier.size(11.5.dp)
+                )
             }
-            if (entry.simSlot != null) {
-                ChamferedSimBadge(slot = entry.simSlot)
-            }
-            OutgoingHandsetGlyph(
-                tint = DialerColors.SecondaryText,
-                modifier = Modifier.size(11.5.dp)
-            )
         }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
@@ -862,6 +870,7 @@ private fun TimeAndMetaDialog(
     var dateText by remember { mutableStateOf(initialDatePrefix.orEmpty()) }
     var simSlot by remember { mutableStateOf(initialSimSlot) }
     var badge by remember { mutableStateOf(initialBadge) }
+    var manualInputMode by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -896,24 +905,60 @@ private fun TimeAndMetaDialog(
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Medium
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(false to "الساعة", true to "إدخال يدوي").forEach { (isManual, label) ->
+                            val selected = manualInputMode == isManual
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (selected) DialerColors.ActionGreen.copy(alpha = 0.22f)
+                                        else DialerColors.CardSurface
+                                    )
+                                    .clickable { manualInputMode = isManual }
+                                    .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) DialerColors.ActionGreen else DialerColors.SecondaryText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
+                    val pickerColors = TimePickerDefaults.colors(
+                        clockDialColor = DialerColors.CardSurface,
+                        selectorColor = DialerColors.ActionGreen,
+                        containerColor = DialerColors.PopupSurface,
+                        periodSelectorBorderColor = DialerColors.HairlineDivider,
+                        periodSelectorSelectedContainerColor = DialerColors.ActionGreen.copy(alpha = 0.2f),
+                        periodSelectorSelectedContentColor = DialerColors.ActionGreen,
+                        periodSelectorUnselectedContentColor = DialerColors.SecondaryText,
+                        timeSelectorSelectedContainerColor = DialerColors.PillDark,
+                        timeSelectorUnselectedContainerColor = DialerColors.CardSurface,
+                        timeSelectorSelectedContentColor = DialerColors.PrimaryText,
+                        timeSelectorUnselectedContentColor = DialerColors.SecondaryText
+                    )
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        TimePicker(
-                            state = timePickerState,
-                            colors = TimePickerDefaults.colors(
-                                clockDialColor = DialerColors.CardSurface,
-                                selectorColor = DialerColors.ActionGreen,
-                                containerColor = DialerColors.PopupSurface,
-                                periodSelectorBorderColor = DialerColors.HairlineDivider,
-                                periodSelectorSelectedContainerColor = DialerColors.ActionGreen.copy(alpha = 0.2f),
-                                periodSelectorSelectedContentColor = DialerColors.ActionGreen,
-                                periodSelectorUnselectedContentColor = DialerColors.SecondaryText,
-                                timeSelectorSelectedContainerColor = DialerColors.PillDark,
-                                timeSelectorUnselectedContainerColor = DialerColors.CardSurface,
-                                timeSelectorSelectedContentColor = DialerColors.PrimaryText,
-                                timeSelectorUnselectedContentColor = DialerColors.SecondaryText
+                        if (manualInputMode) {
+                            TimeInput(
+                                state = timePickerState,
+                                colors = pickerColors
                             )
-                        )
+                        } else {
+                            TimePicker(
+                                state = timePickerState,
+                                colors = pickerColors
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
@@ -1106,6 +1151,7 @@ private fun BottomActionBar(
     onAddLogEntry: () -> Unit,
     onRestoreSamples: () -> Unit
 ) {
+    val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1150,6 +1196,17 @@ private fun BottomActionBar(
                         Text("استعادة السجلات الافتراضية", color = DialerColors.SecondaryText)
                     },
                     onClick = onRestoreSamples
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text("إعدادات التطبيقات الافتراضية", color = DialerColors.SecondaryText)
+                    },
+                    onClick = {
+                        onDismissMore()
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                        }
+                    }
                 )
             }
         }
