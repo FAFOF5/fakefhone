@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import com.challenge.calllog.model.CallLogEntry
 import com.challenge.calllog.model.ContactRecord
 import com.challenge.calllog.model.NetworkBadge
+import com.challenge.calllog.model.formatCallDurationStatus
 import com.challenge.calllog.model.formatPhoneNumber
 import com.challenge.calllog.model.sortCallLogEntries
 import com.challenge.calllog.model.toArabicDigits
@@ -178,16 +179,9 @@ object SystemCallLogReader {
     }
 
     private fun formatArabicDuration(seconds: Long): String {
-        val mins = seconds / 60
-        val secs = seconds % 60
-        return when {
-            mins > 0 && secs > 0 ->
-                "${toArabicDigits(mins.toString())} د ${toArabicDigits(secs.toString())} ث"
-            mins > 0 ->
-                "${toArabicDigits(mins.toString())} دقيقة"
-            else ->
-                "${toArabicDigits(secs.toString())} ثانية"
-        }
+        val mins = (seconds / 60).toInt()
+        val secs = (seconds % 60).toInt()
+        return formatCallDurationStatus(mins, secs)
     }
 
     private data class MutablePair(

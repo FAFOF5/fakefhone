@@ -231,11 +231,12 @@ class MainActivity : ComponentActivity() {
                             onClearAll = {
                                 mutateSelected { current -> current.copy(entries = emptyList()) }
                             },
-                            onAddEntry = { hour24, minute, datePrefix, simSlot, badge ->
+                            onAddEntry = { hour24, minute, datePrefix, simSlot, badge, status ->
                                 val added = CallLogEntry(
                                     hour24 = hour24,
                                     minute = minute,
                                     datePrefix = datePrefix,
+                                    status = status,
                                     simSlot = simSlot,
                                     badge = badge
                                 )
@@ -243,7 +244,7 @@ class MainActivity : ComponentActivity() {
                                     current.copy(entries = sortCallLogEntries(listOf(added) + current.entries))
                                 }
                             },
-                            onUpdateEntryTime = { entryId, hour24, minute, datePrefix, simSlot, badge ->
+                            onUpdateEntryTime = { entryId, hour24, minute, datePrefix, simSlot, badge, status ->
                                 mutateSelected { current ->
                                     val updatedList = current.entries.map { entry ->
                                         if (entry.id == entryId) {
@@ -251,6 +252,7 @@ class MainActivity : ComponentActivity() {
                                                 hour24 = hour24,
                                                 minute = minute,
                                                 datePrefix = datePrefix,
+                                                status = status,
                                                 simSlot = simSlot,
                                                 badge = badge
                                             )

@@ -90,6 +90,8 @@ import com.challenge.calllog.model.CallLogEntry
 import com.challenge.calllog.model.ContactRecord
 import com.challenge.calllog.model.NetworkBadge
 import com.challenge.calllog.model.formatArabic12HourTime
+import com.challenge.calllog.model.formatCallDurationStatus
+import com.challenge.calllog.model.parseDurationFromStatus
 
 object DialerColors {
     val ScreenBlack = Color(0xFF000000)
@@ -113,14 +115,15 @@ fun CallDetailsScreen(
     onBack: () -> Unit,
     onDeleteEntry: (String) -> Unit,
     onClearAll: () -> Unit,
-    onAddEntry: (hour24: Int, minute: Int, datePrefix: String?, simSlot: Int?, badge: NetworkBadge) -> Unit,
+    onAddEntry: (hour24: Int, minute: Int, datePrefix: String?, simSlot: Int?, badge: NetworkBadge, status: String) -> Unit,
     onUpdateEntryTime: (
         id: String,
         hour24: Int,
         minute: Int,
         datePrefix: String?,
         simSlot: Int?,
-        badge: NetworkBadge
+        badge: NetworkBadge,
+        status: String
     ) -> Unit,
     onUpdateDisplayName: (String?) -> Unit,
     onToggleFavorite: () -> Unit,
@@ -444,6 +447,7 @@ fun CallDetailsScreen(
     }
 
     timeEditCandidate?.let { target ->
+        val (initDurMin, initDurSec) = parseDurationFromStatus(target.status)
         TimeAndMetaDialog(
             title = "تغيير الوقت",
             initialHour24 = target.hour24,
@@ -451,9 +455,11 @@ fun CallDetailsScreen(
             initialDatePrefix = target.datePrefix,
             initialSimSlot = target.simSlot,
             initialBadge = target.badge,
+            initialDurationMinutes = initDurMin,
+            initialDurationSeconds = initDurSec,
             onDismiss = { timeEditCandidate = null },
-            onSave = { h, m, d, sim, badge ->
-                onUpdateEntryTime(target.id, h, m, d, sim, badge)
+            onSave = { h, m, d, sim, badge, statusText ->
+                onUpdateEntryTime(target.id, h, m, d, sim, badge, statusText)
                 timeEditCandidate = null
             }
         )
@@ -467,9 +473,11 @@ fun CallDetailsScreen(
             initialDatePrefix = null,
             initialSimSlot = 1,
             initialBadge = NetworkBadge.HD,
+            initialDurationMinutes = 0,
+            initialDurationSeconds = 0,
             onDismiss = { showAddEntryDialog = false },
-            onSave = { h, m, d, sim, badge ->
-                onAddEntry(h, m, d, sim, badge)
+            onSave = { h, m, d, sim, badge, statusText ->
+                onAddEntry(h, m, d, sim, badge, statusText)
                 showAddEntryDialog = false
             }
         )
@@ -853,13 +861,16 @@ private fun TimeAndMetaDialog(
     initialDatePrefix: String?,
     initialSimSlot: Int?,
     initialBadge: NetworkBadge,
+    initialDurationMinutes: Int,
+    initialDurationSeconds: Int,
     onDismiss: () -> Unit,
     onSave: (
         hour24: Int,
         minute: Int,
         datePrefix: String?,
         simSlot: Int?,
-        badge: NetworkBadge
+        badge: NetworkBadge,
+        status: String
     ) -> Unit
 ) {
     val timePickerState = rememberTimePickerState(
@@ -871,6 +882,12 @@ private fun TimeAndMetaDialog(
     var simSlot by remember { mutableStateOf(initialSimSlot) }
     var badge by remember { mutableStateOf(initialBadge) }
     var manualInputMode by remember { mutableStateOf(false) }
+    var durMinutesText by remember { mutableStateOf(if (initialDurationMinutes > 0) initialDurationMinutes.toString() else "") }
+    var durSecondsText by remember { mutableStateOf(if (initialDurationSeconds > 0) initialDurationSeconds.toString() else "") }
+    val computedStatus = formatCallDurationStatus(
+        minutes = durMinutesText.filter { it.isDigit() }.toIntOrNull() ?: 0,
+        seconds = durSecondsText.filter { it.isDigit() }.toIntOrNull() ?: 0
+    )
 
     Dialog(onDismissRequest = onDismiss) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -976,7 +993,49 @@ private fun TimeAndMetaDialog(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = durMinutesText,
+                            onValueChange = { durMinutesText = it.filter { ch -> ch.isDigit() }.take(3) },
+                            singleLine = true,
+                            label = { Text("الدقائق (0 = بدون رد)", fontSize = 11.sp) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = DialerColors.ActionGreen,
+                                unfocusedBorderColor = DialerColors.HairlineDivider,
+                                focusedTextColor = DialerColors.PrimaryText,
+                                unfocusedTextColor = DialerColors.PrimaryText,
+                                focusedLabelColor = DialerColors.ActionGreen,
+                                unfocusedLabelColor = DialerColors.SecondaryText
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = durSecondsText,
+                            onValueChange = { durSecondsText = it.filter { ch -> ch.isDigit() }.take(2) },
+                            singleLine = true,
+                            label = { Text("الثواني (0-59)", fontSize = 11.sp) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = DialerColors.ActionGreen,
+                                unfocusedBorderColor = DialerColors.HairlineDivider,
+                                focusedTextColor = DialerColors.PrimaryText,
+                                unfocusedTextColor = DialerColors.PrimaryText,
+                                focusedLabelColor = DialerColors.ActionGreen,
+                                unfocusedLabelColor = DialerColors.SecondaryText
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "الحالة: $computedStatus",
+                        color = DialerColors.ActionGreen,
+                        fontSize = 11.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1056,7 +1115,8 @@ private fun TimeAndMetaDialog(
                                     timePickerState.minute,
                                     normalizedDate,
                                     simSlot,
-                                    badge
+                                    badge,
+                                    computedStatus
                                 )
                             },
                             colors = ButtonDefaults.buttonColors(

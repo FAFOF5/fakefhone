@@ -218,3 +218,36 @@ fun defaultContacts(): List<ContactRecord> = listOf(
         entries = defaultSampleEntries()
     )
 )
+
+fun formatCallDurationStatus(minutes: Int, seconds: Int): String {
+    val safeMin = minutes.coerceAtLeast(0)
+    val safeSec = seconds.coerceIn(0, 59)
+    if (safeMin == 0 && safeSec == 0) return "ملغية"
+
+    val minPart = when {
+        safeMin == 0 -> null
+        safeMin == 1 -> "1 دقيقة"
+        safeMin in 2..10 -> "$safeMin دقائق"
+        else -> "$safeMin دقيقة"
+    }
+    val secPart = when {
+        safeSec == 0 -> null
+        safeSec == 1 -> "1 ثانية"
+        safeSec in 2..10 -> "$safeSec ثوان"
+        else -> "$safeSec ثانية"
+    }
+    return when {
+        minPart != null && secPart != null -> "$minPart و$secPart"
+        minPart != null -> minPart
+        else -> secPart ?: "ملغية"
+    }
+}
+
+fun parseDurationFromStatus(status: String): Pair<Int, Int> {
+    val normalized = normalizeWesternDigits(status)
+    val minMatch = Regex("(\\d+)\\s*(?:دقيقة|دقائق)").find(normalized)
+    val secMatch = Regex("(\\d+)\\s*(?:ثانية|ثوان)").find(normalized)
+    val mins = minMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    val secs = secMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    return mins to secs
+}
