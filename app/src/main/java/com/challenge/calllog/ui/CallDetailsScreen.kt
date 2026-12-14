@@ -6,9 +6,9 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
-import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -66,7 +65,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -74,41 +78,55 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.challenge.calllog.model.CallLogEntry
+import com.challenge.calllog.model.ContactRecord
 import com.challenge.calllog.model.NetworkBadge
 import com.challenge.calllog.model.formatArabic12HourTime
 
-private val ScreenBlack = Color(0xFF000000)
-private val CardCharcoal = Color(0xFF1C1C1E)
-private val PopupCharcoal = Color(0xFF28282B)
-private val PillButtonDark = Color(0xFF3A3A3D)
-private val HairlineDivider = Color(0xFF2C2C2E)
-private val PrimaryWhite = Color(0xFFFFFFFF)
-private val SecondaryGrey = Color(0xFF8E8E93)
-private val AvatarBg = Color(0xFF5A5A5E)
-private val AvatarGlyph = Color(0xFFE5E5EA)
-private val ActionGreen = Color(0xFF34C759)
-private val DangerRed = Color(0xFFFF453A)
+object DialerColors {
+    val ScreenBlack = Color(0xFF000000)
+    val CardSurface = Color(0xFF151517)
+    val PopupSurface = Color(0xFF262629)
+    val PillDark = Color(0xFF3A3A3E)
+    val HairlineDivider = Color(0xFF252528)
+    val PrimaryText = Color(0xFFEAEAEF)
+    val SecondaryText = Color(0xFF7D7D82)
+    val MicroBadgeFill = Color(0xFF7D7D82)
+    val MicroBadgeText = Color(0xFF151517)
+    val AvatarBg = Color(0xFF5A5A5E)
+    val AvatarGlyph = Color(0xFFE5E5EA)
+    val ActionGreen = Color(0xFF22C55E)
+    val DangerRed = Color(0xFFFF453A)
+}
 
 @Composable
 fun CallDetailsScreen(
-    entries: List<CallLogEntry>,
+    contact: ContactRecord,
+    onBack: () -> Unit,
     onDeleteEntry: (String) -> Unit,
     onClearAll: () -> Unit,
-    onUpdateEntryTime: (id: String, hour24: Int, minute: Int, datePrefix: String?) -> Unit,
-    onResetDefaults: () -> Unit,
-    displayNumber: String = "056 632 2742",
-    rawNumber: String = "0566322742",
-    regionLabel: String = "المملكة العربية السعودية"
+    onAddEntry: (hour24: Int, minute: Int, datePrefix: String?, simSlot: Int?, badge: NetworkBadge) -> Unit,
+    onUpdateEntryTime: (
+        id: String,
+        hour24: Int,
+        minute: Int,
+        datePrefix: String?,
+        simSlot: Int?,
+        badge: NetworkBadge
+    ) -> Unit,
+    onUpdateDisplayName: (String?) -> Unit,
+    onToggleFavorite: () -> Unit,
+    onResetDefaults: () -> Unit
 ) {
     val context = LocalContext.current
     val listState = rememberLazyListState()
     val showCollapsedTitle by remember {
         derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 190
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 175
         }
     }
 
@@ -116,31 +134,29 @@ fun CallDetailsScreen(
     var deleteCandidate by remember { mutableStateOf<CallLogEntry?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
     var timeEditCandidate by remember { mutableStateOf<CallLogEntry?>(null) }
+    var showAddEntryDialog by remember { mutableStateOf(false) }
     var editBeforeCallNumber by remember { mutableStateOf<String?>(null) }
+    var showEditNameDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
 
     Scaffold(
-        containerColor = ScreenBlack,
+        containerColor = DialerColors.ScreenBlack,
         topBar = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(ScreenBlack)
+                    .background(DialerColors.ScreenBlack)
                     .statusBarsPadding()
-                    .height(52.dp)
-                    .padding(horizontal = 8.dp),
+                    .height(48.dp)
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = {
-                        Toast.makeText(context, "رجوع", Toast.LENGTH_SHORT).show()
-                    }
-                ) {
+                IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBackIos,
                         contentDescription = "رجوع",
-                        tint = PrimaryWhite,
-                        modifier = Modifier.size(20.dp)
+                        tint = DialerColors.PrimaryText,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
                 AnimatedVisibility(
@@ -148,13 +164,25 @@ fun CallDetailsScreen(
                     enter = fadeIn(),
                     exit = fadeOut()
                 ) {
-                    LtrText(
-                        text = displayNumber,
-                        color = PrimaryWhite,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
+                    if (!contact.displayName.isNullOrBlank()) {
+                        Text(
+                            text = contact.displayName,
+                            color = DialerColors.PrimaryText,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 2.dp)
+                        )
+                    } else {
+                        LtrText(
+                            text = contact.formattedNumber,
+                            color = DialerColors.PrimaryText,
+                            fontSize = 18.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 2.dp)
+                        )
+                    }
                 }
             }
         },
@@ -162,13 +190,17 @@ fun CallDetailsScreen(
             BottomActionBar(
                 showMoreMenu = showMoreMenu,
                 onDismissMore = { showMoreMenu = false },
-                onCreateContact = {
-                    Toast.makeText(context, "إنشاء جهة اتصال جديدة", Toast.LENGTH_SHORT).show()
-                },
+                onCreateContact = { showEditNameDialog = true },
                 onSaveExisting = {
-                    Toast.makeText(context, "حفظ إلى جهة اتصال موجودة", Toast.LENGTH_SHORT).show()
+                    onToggleFavorite()
+                    val msg = if (contact.isFavorite) "أُزيل من المفضلة" else "أُضيف إلى المفضلة"
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 },
                 onToggleMore = { showMoreMenu = true },
+                onAddLogEntry = {
+                    showMoreMenu = false
+                    showAddEntryDialog = true
+                },
                 onRestoreSamples = {
                     showMoreMenu = false
                     onResetDefaults()
@@ -181,52 +213,61 @@ fun CallDetailsScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .background(ScreenBlack)
+                .background(DialerColors.ScreenBlack)
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp)
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 14.dp)
         ) {
             item(key = "header") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 22.dp),
+                        .padding(top = 4.dp, bottom = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(92.dp)
+                            .size(86.dp)
                             .clip(CircleShape)
-                            .background(AvatarBg),
+                            .background(DialerColors.AvatarBg),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Person,
                             contentDescription = null,
-                            tint = AvatarGlyph,
-                            modifier = Modifier.size(64.dp)
+                            tint = DialerColors.AvatarGlyph,
+                            modifier = Modifier.size(60.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    LtrText(
-                        text = displayNumber,
-                        color = PrimaryWhite,
-                        fontSize = 27.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (!contact.displayName.isNullOrBlank()) {
+                        Text(
+                            text = contact.displayName,
+                            color = DialerColors.PrimaryText,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    } else {
+                        LtrText(
+                            text = contact.formattedNumber,
+                            color = DialerColors.PrimaryText,
+                            fontSize = 25.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
 
             item(key = "quick_actions") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     QuickActionCard(
                         icon = Icons.Filled.Call,
                         label = "مكالمة",
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$rawNumber"))
+                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${contact.rawNumber}"))
                             runCatching { context.startActivity(intent) }
                         }
                     )
@@ -235,7 +276,7 @@ fun CallDetailsScreen(
                         label = "رسالة",
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$rawNumber"))
+                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${contact.rawNumber}"))
                             runCatching { context.startActivity(intent) }
                         }
                     )
@@ -248,7 +289,7 @@ fun CallDetailsScreen(
                         }
                     )
                 }
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             item(key = "phone_card") {
@@ -256,92 +297,94 @@ fun CallDetailsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(CardCharcoal)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .background(DialerColors.CardSurface)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
                     LtrText(
-                        text = displayNumber,
-                        color = PrimaryWhite,
-                        fontSize = 16.sp,
+                        text = contact.formattedNumber,
+                        color = DialerColors.PrimaryText,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(1.dp))
                     Text(
-                        text = regionLabel,
-                        color = SecondaryGrey,
-                        fontSize = 13.sp
+                        text = contact.regionLabel,
+                        color = DialerColors.SecondaryText,
+                        fontSize = 12.sp
                     )
                 }
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
             item(key = "log_header") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "سجل المكالمات",
-                        color = PrimaryWhite,
-                        fontSize = 14.sp,
+                        color = DialerColors.SecondaryText,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = if (entries.isEmpty()) "استعادة" else "حذف",
-                        color = ActionGreen,
-                        fontSize = 14.sp,
+                        text = if (contact.entries.isEmpty()) "إضافة" else "حذف",
+                        color = DialerColors.ActionGreen,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable {
-                                if (entries.isEmpty()) {
-                                    onResetDefaults()
+                                if (contact.entries.isEmpty()) {
+                                    showAddEntryDialog = true
                                 } else {
                                     showClearAllDialog = true
                                 }
                             }
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
             }
 
             item(key = "log_container") {
-                if (entries.isEmpty()) {
+                if (contact.entries.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(CardCharcoal)
-                            .padding(vertical = 32.dp),
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(DialerColors.CardSurface)
+                            .clickable { showAddEntryDialog = true }
+                            .padding(vertical = 28.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "لا توجد سجلات حالياً",
-                            color = SecondaryGrey,
-                            fontSize = 14.sp
+                            text = "لا توجد سجلات — اضغط لإضافة وقت",
+                            color = DialerColors.SecondaryText,
+                            fontSize = 13.sp
                         )
                     }
                 } else {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(CardCharcoal)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(DialerColors.CardSurface)
                     ) {
-                        entries.forEachIndexed { index, entry ->
+                        contact.entries.forEachIndexed { index, entry ->
                             CallLogRow(
+                                displayNumber = contact.formattedNumber,
                                 entry = entry,
                                 onOpenMenu = { menuEntry = entry }
                             )
-                            if (index < entries.lastIndex) {
+                            if (index < contact.entries.lastIndex) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(horizontal = 16.dp),
-                                    thickness = 0.6.dp,
-                                    color = HairlineDivider
+                                    thickness = 0.5.dp,
+                                    color = DialerColors.HairlineDivider
                                 )
                             }
                         }
@@ -353,7 +396,7 @@ fun CallDetailsScreen(
 
     menuEntry?.let { selected ->
         CallEntryContextDialog(
-            entry = selected,
+            rawNumber = contact.rawNumber,
             onDismiss = { menuEntry = null },
             onDeleteClick = {
                 menuEntry = null
@@ -361,7 +404,7 @@ fun CallDetailsScreen(
             },
             onEditBeforeCallClick = {
                 menuEntry = null
-                editBeforeCallNumber = selected.rawNumber
+                editBeforeCallNumber = contact.rawNumber
             },
             onChangeTimeClick = {
                 menuEntry = null
@@ -383,7 +426,7 @@ fun CallDetailsScreen(
 
     if (showClearAllDialog) {
         ConfirmDeleteDialog(
-            message = "هل تريد حذف جميع سجلات المكالمات؟",
+            message = "هل تريد حذف سجل المكالمات المحدد؟",
             onDismiss = { showClearAllDialog = false },
             onConfirm = {
                 onClearAll()
@@ -393,24 +436,62 @@ fun CallDetailsScreen(
     }
 
     timeEditCandidate?.let { target ->
-        ChangeTimeDialog(
-            entry = target,
+        TimeAndMetaDialog(
+            title = "تغيير الوقت",
+            initialHour24 = target.hour24,
+            initialMinute = target.minute,
+            initialDatePrefix = target.datePrefix,
+            initialSimSlot = target.simSlot,
+            initialBadge = target.badge,
             onDismiss = { timeEditCandidate = null },
-            onSave = { hour24, minute, datePrefix ->
-                onUpdateEntryTime(target.id, hour24, minute, datePrefix)
+            onSave = { h, m, d, sim, badge ->
+                onUpdateEntryTime(target.id, h, m, d, sim, badge)
                 timeEditCandidate = null
             }
         )
     }
 
+    if (showAddEntryDialog) {
+        TimeAndMetaDialog(
+            title = "إضافة سجل مكالمة",
+            initialHour24 = 17,
+            initialMinute = 59,
+            initialDatePrefix = null,
+            initialSimSlot = 1,
+            initialBadge = NetworkBadge.HD,
+            onDismiss = { showAddEntryDialog = false },
+            onSave = { h, m, d, sim, badge ->
+                onAddEntry(h, m, d, sim, badge)
+                showAddEntryDialog = false
+            }
+        )
+    }
+
     editBeforeCallNumber?.let { initialNumber ->
-        EditBeforeCallDialog(
-            initialNumber = initialNumber,
+        SimpleTextDialog(
+            title = "تحرير قبل الاتصال",
+            initialValue = initialNumber,
+            confirmText = "اتصال",
+            forceLtr = true,
             onDismiss = { editBeforeCallNumber = null },
-            onDial = { edited ->
+            onConfirm = { edited ->
                 editBeforeCallNumber = null
                 val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$edited"))
                 runCatching { context.startActivity(intent) }
+            }
+        )
+    }
+
+    if (showEditNameDialog) {
+        SimpleTextDialog(
+            title = "اسم جهة الاتصال",
+            initialValue = contact.displayName.orEmpty(),
+            confirmText = "حفظ",
+            forceLtr = false,
+            onDismiss = { showEditNameDialog = false },
+            onConfirm = { updated ->
+                showEditNameDialog = false
+                onUpdateDisplayName(updated.ifBlank { null })
             }
         )
     }
@@ -425,25 +506,25 @@ private fun QuickActionCard(
 ) {
     Column(
         modifier = modifier
-            .height(74.dp)
+            .height(68.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(CardCharcoal)
+            .background(DialerColors.CardSurface)
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 10.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = PrimaryWhite,
-            modifier = Modifier.size(22.dp)
+            tint = DialerColors.PrimaryText,
+            modifier = Modifier.size(21.dp)
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(5.dp))
         Text(
             text = label,
-            color = PrimaryWhite,
-            fontSize = 12.sp,
+            color = DialerColors.PrimaryText,
+            fontSize = 11.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -453,6 +534,7 @@ private fun QuickActionCard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CallLogRow(
+    displayNumber: String,
     entry: CallLogEntry,
     onOpenMenu: () -> Unit
 ) {
@@ -463,73 +545,139 @@ private fun CallLogRow(
                 onClick = onOpenMenu,
                 onLongClick = onOpenMenu
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 8.5.dp),
         horizontalAlignment = Alignment.Start
     ) {
         Text(
             text = entry.formattedTimestamp(),
-            color = PrimaryWhite,
+            color = DialerColors.PrimaryText,
             fontSize = 15.sp,
-            fontWeight = FontWeight.Medium
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.Normal
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(1.5.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             LtrText(
-                text = entry.displayNumber,
-                color = SecondaryGrey,
-                fontSize = 12.sp
+                text = displayNumber,
+                color = DialerColors.SecondaryText,
+                fontSize = 11.5.sp
             )
             when (entry.badge) {
-                NetworkBadge.HD -> TinyTagBadge(text = "HD")
-                NetworkBadge.WIFI_HD -> TinyTagBadge(text = "Wi-Fi")
+                NetworkBadge.HD -> FilledMicroTag(text = "HD")
+                NetworkBadge.WIFI_HD -> FilledMicroTag(text = "Wi-Fi")
                 NetworkBadge.NONE -> Unit
             }
             if (entry.simSlot != null) {
-                TinyTagBadge(text = entry.simSlot.toString())
+                ChamferedSimBadge(slot = entry.simSlot)
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.CallMade,
-                contentDescription = null,
-                tint = SecondaryGrey,
-                modifier = Modifier.size(12.dp)
+            OutgoingHandsetGlyph(
+                tint = DialerColors.SecondaryText,
+                modifier = Modifier.size(11.dp)
             )
         }
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(1.dp))
         Text(
             text = entry.status,
-            color = SecondaryGrey,
-            fontSize = 12.sp
+            color = DialerColors.SecondaryText,
+            fontSize = 11.5.sp,
+            lineHeight = 15.sp
         )
     }
 }
 
 @Composable
-private fun TinyTagBadge(text: String) {
+private fun FilledMicroTag(text: String) {
     Box(
         modifier = Modifier
-            .border(
-                width = 0.7.dp,
-                color = SecondaryGrey.copy(alpha = 0.7f),
-                shape = RoundedCornerShape(3.dp)
-            )
-            .padding(horizontal = 3.dp, vertical = 0.5.dp),
+            .height(12.dp)
+            .clip(RoundedCornerShape(2.5.dp))
+            .background(DialerColors.MicroBadgeFill)
+            .padding(horizontal = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         LtrText(
             text = text,
-            color = SecondaryGrey,
-            fontSize = 8.sp,
-            fontWeight = FontWeight.SemiBold
+            color = DialerColors.MicroBadgeText,
+            fontSize = 7.5.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun ChamferedSimBadge(slot: Int) {
+    Box(
+        modifier = Modifier.size(width = 10.dp, height = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cut = size.width * 0.34f
+            val path = Path().apply {
+                moveTo(0f, 1.5f)
+                lineTo(size.width - cut, 1.5f)
+                lineTo(size.width, cut + 1.5f)
+                lineTo(size.width, size.height - 1.5f)
+                lineTo(0f, size.height - 1.5f)
+                close()
+            }
+            drawPath(path = path, color = DialerColors.MicroBadgeFill)
+        }
+        LtrText(
+            text = slot.toString(),
+            color = DialerColors.MicroBadgeText,
+            fontSize = 7.5.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+    }
+}
+
+@Composable
+private fun OutgoingHandsetGlyph(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val handset = Path().apply {
+            moveTo(w * 0.14f, h * 0.36f)
+            quadraticTo(w * 0.28f, h * 0.80f, w * 0.72f, h * 0.90f)
+            lineTo(w * 0.84f, h * 0.74f)
+            lineTo(w * 0.65f, h * 0.62f)
+            lineTo(w * 0.56f, h * 0.70f)
+            quadraticTo(w * 0.38f, h * 0.60f, w * 0.32f, h * 0.42f)
+            lineTo(w * 0.41f, h * 0.33f)
+            lineTo(w * 0.28f, h * 0.17f)
+            close()
+        }
+        drawPath(path = handset, color = tint)
+
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.54f, h * 0.44f),
+            end = Offset(w * 0.88f, h * 0.12f),
+            strokeWidth = 1.4f,
+            cap = StrokeCap.Round
+        )
+        val arrowHead = Path().apply {
+            moveTo(w * 0.64f, h * 0.12f)
+            lineTo(w * 0.88f, h * 0.12f)
+            lineTo(w * 0.88f, h * 0.36f)
+        }
+        drawPath(
+            path = arrowHead,
+            color = tint,
+            style = Stroke(width = 1.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
 }
 
 @Composable
 private fun CallEntryContextDialog(
-    entry: CallLogEntry,
+    rawNumber: String,
     onDismiss: () -> Unit,
     onDeleteClick: () -> Unit,
     onEditBeforeCallClick: () -> Unit,
@@ -539,9 +687,9 @@ private fun CallEntryContextDialog(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = PopupCharcoal,
+                color = DialerColors.PopupSurface,
                 tonalElevation = 8.dp,
-                modifier = Modifier.fillMaxWidth(0.86f)
+                modifier = Modifier.fillMaxWidth(0.84f)
             ) {
                 Column(modifier = Modifier.padding(vertical = 10.dp)) {
                     Box(
@@ -551,25 +699,25 @@ private fun CallEntryContextDialog(
                         contentAlignment = Alignment.CenterStart
                     ) {
                         LtrText(
-                            text = entry.rawNumber,
-                            color = PrimaryWhite,
-                            fontSize = 19.sp,
+                            text = rawNumber,
+                            color = DialerColors.PrimaryText,
+                            fontSize = 18.5.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
                     PopupOptionRow(
                         label = "حذف سجل المكالمة",
-                        textColor = PrimaryWhite,
+                        textColor = DialerColors.PrimaryText,
                         onClick = onDeleteClick
                     )
                     PopupOptionRow(
                         label = "تحرير قبل الاتصال",
-                        textColor = PrimaryWhite,
+                        textColor = DialerColors.PrimaryText,
                         onClick = onEditBeforeCallClick
                     )
                     PopupOptionRow(
                         label = "تغيير الوقت",
-                        textColor = ActionGreen,
+                        textColor = DialerColors.ActionGreen,
                         onClick = onChangeTimeClick
                     )
                 }
@@ -588,13 +736,13 @@ private fun PopupOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 13.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Text(
             text = label,
             color = textColor,
-            fontSize = 16.sp,
+            fontSize = 15.5.sp,
             fontWeight = FontWeight.Normal
         )
     }
@@ -610,7 +758,7 @@ private fun ConfirmDeleteDialog(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = PopupCharcoal,
+                color = DialerColors.PopupSurface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -619,12 +767,12 @@ private fun ConfirmDeleteDialog(
                 ) {
                     Text(
                         text = message,
-                        color = PrimaryWhite,
-                        fontSize = 16.sp,
+                        color = DialerColors.PrimaryText,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -632,28 +780,28 @@ private fun ConfirmDeleteDialog(
                         Button(
                             onClick = onDismiss,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = PillButtonDark,
-                                contentColor = PrimaryWhite
+                                containerColor = DialerColors.PillDark,
+                                contentColor = DialerColors.PrimaryText
                             ),
                             shape = RoundedCornerShape(24.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
+                                .height(42.dp)
                         ) {
-                            Text(text = "إلغاء", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(text = "إلغاء", fontSize = 14.5.sp)
                         }
                         Button(
                             onClick = onConfirm,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = PillButtonDark,
-                                contentColor = DangerRed
+                                containerColor = DialerColors.PillDark,
+                                contentColor = DialerColors.DangerRed
                             ),
                             shape = RoundedCornerShape(24.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
+                                .height(42.dp)
                         ) {
-                            Text(text = "حذف", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(text = "حذف", fontSize = 14.5.sp)
                         }
                     }
                 }
@@ -664,36 +812,49 @@ private fun ConfirmDeleteDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChangeTimeDialog(
-    entry: CallLogEntry,
+private fun TimeAndMetaDialog(
+    title: String,
+    initialHour24: Int,
+    initialMinute: Int,
+    initialDatePrefix: String?,
+    initialSimSlot: Int?,
+    initialBadge: NetworkBadge,
     onDismiss: () -> Unit,
-    onSave: (hour24: Int, minute: Int, datePrefix: String?) -> Unit
+    onSave: (
+        hour24: Int,
+        minute: Int,
+        datePrefix: String?,
+        simSlot: Int?,
+        badge: NetworkBadge
+    ) -> Unit
 ) {
     val timePickerState = rememberTimePickerState(
-        initialHour = entry.hour24,
-        initialMinute = entry.minute,
+        initialHour = initialHour24,
+        initialMinute = initialMinute,
         is24Hour = false
     )
-    var dateText by remember(entry.id) { mutableStateOf(entry.datePrefix.orEmpty()) }
+    var dateText by remember { mutableStateOf(initialDatePrefix.orEmpty()) }
+    var simSlot by remember { mutableStateOf(initialSimSlot) }
+    var badge by remember { mutableStateOf(initialBadge) }
 
     Dialog(onDismissRequest = onDismiss) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = PopupCharcoal,
+                color = DialerColors.PopupSurface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "تغيير الوقت",
-                        color = PrimaryWhite,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold
+                        text = title,
+                        color = DialerColors.PrimaryText,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     val previewTime = formatArabic12HourTime(
                         timePickerState.hour,
                         timePickerState.minute
@@ -705,46 +866,100 @@ private fun ChangeTimeDialog(
                     }
                     Text(
                         text = previewLabel,
-                        color = ActionGreen,
-                        fontSize = 15.sp,
+                        color = DialerColors.ActionGreen,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         TimePicker(
                             state = timePickerState,
                             colors = TimePickerDefaults.colors(
-                                clockDialColor = CardCharcoal,
-                                selectorColor = ActionGreen,
-                                containerColor = PopupCharcoal,
-                                periodSelectorBorderColor = HairlineDivider,
-                                periodSelectorSelectedContainerColor = ActionGreen.copy(alpha = 0.22f),
-                                periodSelectorSelectedContentColor = ActionGreen,
-                                periodSelectorUnselectedContentColor = SecondaryGrey,
-                                timeSelectorSelectedContainerColor = PillButtonDark,
-                                timeSelectorUnselectedContainerColor = CardCharcoal,
-                                timeSelectorSelectedContentColor = PrimaryWhite,
-                                timeSelectorUnselectedContentColor = SecondaryGrey
+                                clockDialColor = DialerColors.CardSurface,
+                                selectorColor = DialerColors.ActionGreen,
+                                containerColor = DialerColors.PopupSurface,
+                                periodSelectorBorderColor = DialerColors.HairlineDivider,
+                                periodSelectorSelectedContainerColor = DialerColors.ActionGreen.copy(alpha = 0.2f),
+                                periodSelectorSelectedContentColor = DialerColors.ActionGreen,
+                                periodSelectorUnselectedContentColor = DialerColors.SecondaryText,
+                                timeSelectorSelectedContainerColor = DialerColors.PillDark,
+                                timeSelectorUnselectedContainerColor = DialerColors.CardSurface,
+                                timeSelectorSelectedContentColor = DialerColors.PrimaryText,
+                                timeSelectorUnselectedContentColor = DialerColors.SecondaryText
                             )
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
                         value = dateText,
                         onValueChange = { dateText = it },
                         singleLine = true,
                         label = { Text("التاريخ (اختياري، مثل: ١٣ ديسمبر)") },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ActionGreen,
-                            unfocusedBorderColor = HairlineDivider,
-                            focusedTextColor = PrimaryWhite,
-                            unfocusedTextColor = PrimaryWhite,
-                            focusedLabelColor = ActionGreen,
-                            unfocusedLabelColor = SecondaryGrey
+                            focusedBorderColor = DialerColors.ActionGreen,
+                            unfocusedBorderColor = DialerColors.HairlineDivider,
+                            focusedTextColor = DialerColors.PrimaryText,
+                            unfocusedTextColor = DialerColors.PrimaryText,
+                            focusedLabelColor = DialerColors.ActionGreen,
+                            unfocusedLabelColor = DialerColors.SecondaryText
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(1 to "SIM 1", 2 to "SIM 2", null to "بدون").forEach { (slot, label) ->
+                            val selected = simSlot == slot
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (selected) DialerColors.ActionGreen.copy(alpha = 0.2f)
+                                        else DialerColors.CardSurface
+                                    )
+                                    .clickable { simSlot = slot }
+                                    .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) DialerColors.ActionGreen else DialerColors.SecondaryText,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        NetworkBadge.entries.forEach { option ->
+                            val selected = badge == option
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (selected) DialerColors.ActionGreen.copy(alpha = 0.2f)
+                                        else DialerColors.CardSurface
+                                    )
+                                    .clickable { badge = option }
+                                    .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = option.label,
+                                    color = if (selected) DialerColors.ActionGreen else DialerColors.SecondaryText,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -752,31 +967,37 @@ private fun ChangeTimeDialog(
                         Button(
                             onClick = onDismiss,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = PillButtonDark,
-                                contentColor = PrimaryWhite
+                                containerColor = DialerColors.PillDark,
+                                contentColor = DialerColors.PrimaryText
                             ),
                             shape = RoundedCornerShape(24.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
+                                .height(42.dp)
                         ) {
-                            Text(text = "إلغاء", fontSize = 15.sp)
+                            Text(text = "إلغاء", fontSize = 14.5.sp)
                         }
                         Button(
                             onClick = {
                                 val normalizedDate = dateText.trim().ifBlank { null }
-                                onSave(timePickerState.hour, timePickerState.minute, normalizedDate)
+                                onSave(
+                                    timePickerState.hour,
+                                    timePickerState.minute,
+                                    normalizedDate,
+                                    simSlot,
+                                    badge
+                                )
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = ActionGreen,
-                                contentColor = ScreenBlack
+                                containerColor = DialerColors.ActionGreen,
+                                contentColor = DialerColors.ScreenBlack
                             ),
                             shape = RoundedCornerShape(24.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
+                                .height(42.dp)
                         ) {
-                            Text(text = "حفظ", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(text = "حفظ", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -786,52 +1007,61 @@ private fun ChangeTimeDialog(
 }
 
 @Composable
-private fun EditBeforeCallDialog(
-    initialNumber: String,
+private fun SimpleTextDialog(
+    title: String,
+    initialValue: String,
+    confirmText: String,
+    forceLtr: Boolean,
     onDismiss: () -> Unit,
-    onDial: (String) -> Unit
+    onConfirm: (String) -> Unit
 ) {
-    var phone by remember(initialNumber) { mutableStateOf(initialNumber) }
+    var value by remember(initialValue) { mutableStateOf(initialValue) }
     Dialog(onDismissRequest = onDismiss) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = PopupCharcoal,
+                color = DialerColors.PopupSurface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text(
-                        text = "تحرير قبل الاتصال",
-                        color = PrimaryWhite,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold
+                        text = title,
+                        color = DialerColors.PrimaryText,
+                        fontSize = 16.5.sp,
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    CompositionLocalProvider(
+                        LocalLayoutDirection provides if (forceLtr) LayoutDirection.Ltr else LayoutDirection.Rtl
+                    ) {
                         OutlinedTextField(
-                            value = phone,
-                            onValueChange = { phone = it },
+                            value = value,
+                            onValueChange = { value = it },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = ActionGreen,
-                                unfocusedBorderColor = HairlineDivider,
-                                focusedTextColor = PrimaryWhite,
-                                unfocusedTextColor = PrimaryWhite
+                                focusedBorderColor = DialerColors.ActionGreen,
+                                unfocusedBorderColor = DialerColors.HairlineDivider,
+                                focusedTextColor = DialerColors.PrimaryText,
+                                unfocusedTextColor = DialerColors.PrimaryText
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(onClick = onDismiss) {
-                            Text("إلغاء", color = SecondaryGrey)
+                            Text("إلغاء", color = DialerColors.SecondaryText)
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = { onDial(phone.trim()) }) {
-                            Text("اتصال", color = ActionGreen, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        TextButton(onClick = { onConfirm(value.trim()) }) {
+                            Text(
+                                confirmText,
+                                color = DialerColors.ActionGreen,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
                 }
@@ -847,14 +1077,15 @@ private fun BottomActionBar(
     onCreateContact: () -> Unit,
     onSaveExisting: () -> Unit,
     onToggleMore: () -> Unit,
+    onAddLogEntry: () -> Unit,
     onRestoreSamples: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(ScreenBlack)
+            .background(DialerColors.ScreenBlack)
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.Top
     ) {
@@ -880,11 +1111,17 @@ private fun BottomActionBar(
             DropdownMenu(
                 expanded = showMoreMenu,
                 onDismissRequest = onDismissMore,
-                containerColor = PopupCharcoal
+                containerColor = DialerColors.PopupSurface
             ) {
                 DropdownMenuItem(
                     text = {
-                        Text("استعادة السجلات الافتراضية", color = PrimaryWhite)
+                        Text("إضافة سجل مكالمة جديد", color = DialerColors.PrimaryText)
+                    },
+                    onClick = onAddLogEntry
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text("استعادة السجلات الافتراضية", color = DialerColors.SecondaryText)
                     },
                     onClick = onRestoreSamples
                 )
@@ -902,33 +1139,33 @@ private fun BottomBarItem(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 4.dp),
+            .padding(vertical = 3.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = PrimaryWhite,
-            modifier = Modifier.size(22.dp)
+            tint = DialerColors.PrimaryText,
+            modifier = Modifier.size(21.dp)
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = label,
-            color = PrimaryWhite,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            color = DialerColors.PrimaryText,
+            fontSize = 10.5.sp,
+            lineHeight = 13.sp,
             textAlign = TextAlign.Center
         )
     }
 }
 
 @Composable
-private fun LtrText(
+fun LtrText(
     text: String,
     color: Color,
-    fontSize: androidx.compose.ui.unit.TextUnit,
+    fontSize: TextUnit,
     fontWeight: FontWeight = FontWeight.Normal,
     modifier: Modifier = Modifier
 ) {
