@@ -1227,34 +1227,71 @@ private fun BottomActionBar(
     onRestoreSamples: () -> Unit
 ) {
     val context = LocalContext.current
+    val tint = Color(0xFFDCDCE0)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(DialerColors.ScreenBlack)
             .navigationBarsPadding()
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceAround,
+            .padding(horizontal = 18.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.Top
     ) {
-        BottomBarItem(
-            icon = Icons.Filled.Add,
-            label = "إنشاء جهة اتصال جديدة",
-            modifier = Modifier.weight(1f),
-            onClick = onCreateContact
-        )
-        BottomBarItem(
-            icon = Icons.Filled.PersonOutline,
-            label = "حفظ إلى جهة اتصال\nموجودة",
-            modifier = Modifier.weight(1f),
-            onClick = onSaveExisting
-        )
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-            BottomBarItem(
-                icon = Icons.Filled.MoreVert,
-                label = "المزيد",
-                modifier = Modifier.fillMaxWidth(),
-                onClick = onToggleMore
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onCreateContact)
+                .padding(vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            MagicPlusGlyph(tint = tint, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "إنشاء جهة اتصال\nجديدة",
+                color = tint,
+                fontSize = 10.sp,
+                lineHeight = 12.5.sp,
+                textAlign = TextAlign.Center
             )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onSaveExisting)
+                .padding(vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            MagicPersonOutlineGlyph(tint = tint, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "حفظ إلى جهة اتصال\nموجودة",
+                color = tint,
+                fontSize = 10.sp,
+                lineHeight = 12.5.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onToggleMore)
+                    .padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                MagicMoreDotsGlyph(tint = tint, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "المزيد",
+                    color = tint,
+                    fontSize = 10.sp,
+                    lineHeight = 12.5.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
             DropdownMenu(
                 expanded = showMoreMenu,
                 onDismissRequest = onDismissMore,
@@ -1289,33 +1326,69 @@ private fun BottomActionBar(
 }
 
 @Composable
-private fun BottomBarItem(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 3.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = DialerColors.PrimaryText,
-            modifier = Modifier.size(21.dp)
+private fun MagicPlusGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = 1.5.dp.toPx()
+        val inset = size.width * 0.16f
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        drawLine(
+            color = tint,
+            start = Offset(inset, cy),
+            end = Offset(size.width - inset, cy),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
         )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = label,
-            color = DialerColors.PrimaryText,
-            fontSize = 10.5.sp,
-            lineHeight = 13.sp,
-            textAlign = TextAlign.Center
+        drawLine(
+            color = tint,
+            start = Offset(cx, inset),
+            end = Offset(cx, size.height - inset),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
         )
+    }
+}
+
+@Composable
+private fun MagicPersonOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = 1.4.dp.toPx()
+        val w = size.width
+        val h = size.height
+        drawCircle(
+            color = tint,
+            radius = w * 0.19f,
+            center = Offset(w * 0.5f, h * 0.30f),
+            style = Stroke(width = stroke)
+        )
+        val shoulders = Path().apply {
+            moveTo(w * 0.17f, h * 0.86f)
+            lineTo(w * 0.17f, h * 0.72f)
+            quadraticTo(w * 0.17f, h * 0.56f, w * 0.50f, h * 0.56f)
+            quadraticTo(w * 0.83f, h * 0.56f, w * 0.83f, h * 0.72f)
+            lineTo(w * 0.83f, h * 0.86f)
+            close()
+        }
+        drawPath(
+            path = shoulders,
+            color = tint,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+@Composable
+private fun MagicMoreDotsGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val radius = 1.35.dp.toPx()
+        listOf(0.24f, 0.50f, 0.76f).forEach { fraction ->
+            drawCircle(
+                color = tint,
+                radius = radius,
+                center = Offset(cx, size.height * fraction)
+            )
+        }
     }
 }
 
