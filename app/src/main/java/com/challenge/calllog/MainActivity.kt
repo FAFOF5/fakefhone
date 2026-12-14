@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.Color
 import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -82,17 +83,32 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val requiredPermissions = arrayOf(
+                Manifest.permission.READ_CALL_LOG,
+                Manifest.permission.READ_CONTACTS
+            )
+
             val callLogPermissionLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestPermission()
-            ) { granted ->
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) { results ->
+                val granted = results[Manifest.permission.READ_CALL_LOG] == true ||
+                    SystemCallLogReader.hasPermission(applicationContext)
                 if (granted) {
                     syncFromDeviceCallLog(showToast = true)
                 } else {
                     Toast.makeText(
                         applicationContext,
-                        "فعّل إذن سجل المكالمات من معلومات التطبيق لسحب السجلات",
+                        "اسمح بإذن سجل المكالمات من شاشة الأذونات",
                         Toast.LENGTH_LONG
                     ).show()
+                    runCatching {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", packageName, null)
+                            )
+                        )
+                    }
                 }
             }
 
@@ -100,7 +116,7 @@ class MainActivity : ComponentActivity() {
                 if (SystemCallLogReader.hasPermission(applicationContext)) {
                     syncFromDeviceCallLog(showToast = false)
                 } else {
-                    callLogPermissionLauncher.launch(Manifest.permission.READ_CALL_LOG)
+                    callLogPermissionLauncher.launch(requiredPermissions)
                 }
             }
 
@@ -199,7 +215,7 @@ class MainActivity : ComponentActivity() {
                                 if (SystemCallLogReader.hasPermission(applicationContext)) {
                                     syncFromDeviceCallLog(showToast = true)
                                 } else {
-                                    callLogPermissionLauncher.launch(Manifest.permission.READ_CALL_LOG)
+                                    callLogPermissionLauncher.launch(requiredPermissions)
                                 }
                             }
                         )
