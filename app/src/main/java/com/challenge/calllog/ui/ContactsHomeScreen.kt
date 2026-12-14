@@ -389,6 +389,7 @@ private val DIAL_ROWS: List<List<DialKey>> = listOf(
     )
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DialpadPane(
     input: String,
