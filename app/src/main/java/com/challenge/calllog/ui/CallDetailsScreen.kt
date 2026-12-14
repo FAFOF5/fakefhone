@@ -74,6 +74,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,14 +91,14 @@ import com.challenge.calllog.model.formatArabic12HourTime
 
 object DialerColors {
     val ScreenBlack = Color(0xFF000000)
-    val CardSurface = Color(0xFF151517)
+    val CardSurface = Color(0xFF1B1B1D)
     val PopupSurface = Color(0xFF262629)
     val PillDark = Color(0xFF3A3A3E)
-    val HairlineDivider = Color(0xFF252528)
-    val PrimaryText = Color(0xFFEAEAEF)
-    val SecondaryText = Color(0xFF7D7D82)
-    val MicroBadgeFill = Color(0xFF7D7D82)
-    val MicroBadgeText = Color(0xFF151517)
+    val HairlineDivider = Color(0xFF2C2C2F)
+    val PrimaryText = Color(0xFFF0F0F2)
+    val SecondaryText = Color(0xFF8A8A8F)
+    val MicroBadgeFill = Color(0xFF8A8A8F)
+    val MicroBadgeText = Color(0xFF1B1B1D)
     val AvatarBg = Color(0xFF5A5A5E)
     val AvatarGlyph = Color(0xFFE5E5EA)
     val ActionGreen = Color(0xFF22C55E)
@@ -327,7 +329,7 @@ fun CallDetailsScreen(
                 ) {
                     Text(
                         text = "سجل المكالمات",
-                        color = DialerColors.SecondaryText,
+                        color = DialerColors.PrimaryText,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -538,6 +540,9 @@ private fun CallLogRow(
     entry: CallLogEntry,
     onOpenMenu: () -> Unit
 ) {
+    val tightStyle = TextStyle(
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -545,20 +550,21 @@ private fun CallLogRow(
                 onClick = onOpenMenu,
                 onLongClick = onOpenMenu
             )
-            .padding(horizontal = 16.dp, vertical = 8.5.dp),
+            .padding(horizontal = 16.dp, vertical = 9.5.dp),
         horizontalAlignment = Alignment.Start
     ) {
         Text(
             text = entry.formattedTimestamp(),
             color = DialerColors.PrimaryText,
-            fontSize = 15.sp,
-            lineHeight = 19.sp,
-            fontWeight = FontWeight.Normal
+            fontSize = 14.5.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+            style = tightStyle
         )
-        Spacer(modifier = Modifier.height(1.5.dp))
+        Spacer(modifier = Modifier.height(2.5.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.5.dp)
         ) {
             LtrText(
                 text = displayNumber,
@@ -575,62 +581,82 @@ private fun CallLogRow(
             }
             OutgoingHandsetGlyph(
                 tint = DialerColors.SecondaryText,
-                modifier = Modifier.size(11.dp)
+                modifier = Modifier.size(11.5.dp)
             )
         }
-        Spacer(modifier = Modifier.height(1.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = entry.status,
             color = DialerColors.SecondaryText,
             fontSize = 11.5.sp,
-            lineHeight = 15.sp
+            lineHeight = 14.5.sp,
+            style = tightStyle
         )
     }
 }
 
 @Composable
 private fun FilledMicroTag(text: String) {
+    val minWidth = if (text == "Wi-Fi") 24.dp else 18.dp
     Box(
         modifier = Modifier
-            .height(12.dp)
+            .height(13.dp)
+            .width(minWidth)
             .clip(RoundedCornerShape(2.5.dp))
-            .background(DialerColors.MicroBadgeFill)
-            .padding(horizontal = 3.dp),
+            .background(DialerColors.MicroBadgeFill),
         contentAlignment = Alignment.Center
     ) {
-        LtrText(
-            text = text,
-            color = DialerColors.MicroBadgeText,
-            fontSize = 7.5.sp,
-            fontWeight = FontWeight.Bold
-        )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(
+                text = text,
+                color = DialerColors.MicroBadgeText,
+                fontSize = if (text == "Wi-Fi") 7.sp else 7.8.sp,
+                lineHeight = 8.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                )
+            )
+        }
     }
 }
 
 @Composable
 private fun ChamferedSimBadge(slot: Int) {
     Box(
-        modifier = Modifier.size(width = 10.dp, height = 12.dp),
+        modifier = Modifier.size(width = 11.5.dp, height = 13.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val cut = size.width * 0.34f
+            val cut = size.width * 0.36f
+            // Cut top-left corner to match MagicOS RTL SIM card orientation
             val path = Path().apply {
-                moveTo(0f, 1.5f)
-                lineTo(size.width - cut, 1.5f)
-                lineTo(size.width, cut + 1.5f)
-                lineTo(size.width, size.height - 1.5f)
-                lineTo(0f, size.height - 1.5f)
+                moveTo(cut, 0.5f)
+                lineTo(size.width - 0.5f, 0.5f)
+                lineTo(size.width - 0.5f, size.height - 0.5f)
+                lineTo(0.5f, size.height - 0.5f)
+                lineTo(0.5f, cut + 0.5f)
                 close()
             }
             drawPath(path = path, color = DialerColors.MicroBadgeFill)
         }
-        LtrText(
-            text = slot.toString(),
-            color = DialerColors.MicroBadgeText,
-            fontSize = 7.5.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(
+                text = slot.toString(),
+                color = DialerColors.MicroBadgeText,
+                fontSize = 8.2.sp,
+                lineHeight = 8.5.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                modifier = Modifier.padding(top = 1.dp)
+            )
+        }
     }
 }
 
